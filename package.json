@@ -1,6 +1,6 @@
 {
   "name": "weatherview",
-  "version": "2.4.0",
+  "version": "2.5.0",
   "private": true,
   "description": "WeatherView: a fast, ad-free weather service with server-rendered city pages, live radar, air quality, almanac normals and a free embeddable widget.",
   "main": "server.js",
