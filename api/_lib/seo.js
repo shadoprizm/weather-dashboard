@@ -47,7 +47,7 @@ function cityPath(city, section = 'overview') {
 function cityHeading(city, section) {
   switch (section) {
     case 'hourly': return `${city.name} Hourly Weather`;
-    case '10-day': return `${city.name} 10-Day Forecast`;
+    case '10-day': return `${city.name} Weather This Week & 10-Day Forecast`;
     case 'radar': return `${city.name} Weather Radar`;
     default: return `${city.name} Weather`;
   }
@@ -59,7 +59,7 @@ function cityTitle(city, section) {
     case 'hourly':
       return `${where} Hourly Weather — Next 48 Hours | ${site.name}`;
     case '10-day':
-      return `${where} 10-Day Weather Forecast | ${site.name}`;
+      return `${where} Weather This Week & 10-Day Forecast | ${site.name}`;
     case 'radar':
       return `${where} Weather Radar — Live Rain & Snow Map | ${site.name}`;
     default:
@@ -88,14 +88,25 @@ function cityDescription(city, section, summary) {
       return `${now} Hour-by-hour forecast for the next 48 hours — temperature, ` +
         `feels-like, precipitation, wind and humidity. ${summary.rain}`;
     case '10-day':
-      return `${now} daily outlook with daily highs and lows, precipitation, ` +
-        `wind, UV and daylight. Today ${summary.range}.`;
+      return summary.week
+        ? `${place} this week: ${summary.week} Daily highs and lows, precipitation, ` +
+          `wind, UV and sunrise for the next 14 days.`
+        : `${now} Daily highs and lows, precipitation, wind, UV and daylight for ` +
+          `the next 14 days. Today ${summary.range}.`;
     case 'radar':
       return `${now} Live precipitation radar for ${city.name} with a short-range ` +
         `nowcast. ${summary.rain}`;
-    default:
-      return `${now} Today ${summary.range}. ${summary.rain} Hourly and daily ` +
-        `forecast, radar and alerts — no ads, no popups.`;
+    default: {
+      const base = `${now} Today ${summary.range}. ${summary.rain}`;
+      // The week is what a plain "{city} weather" search often means; say it
+      // when it fits, and fall back to the old line when it does not.
+      const week = summary.week
+        ? `${base} This week: ${summary.week[0].toLowerCase()}${summary.week.slice(1)}`
+        : null;
+      return week && week.length <= 230
+        ? week
+        : `${base} Hourly and daily forecast, radar and alerts — no ads, no popups.`;
+    }
   }
 }
 

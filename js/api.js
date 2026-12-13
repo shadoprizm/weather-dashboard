@@ -50,7 +50,8 @@ export function fetchRadarIndex(region) {
 }
 
 export function fetchAlmanac(lat, lon, date) {
-  return get('/api/almanac', { lat, lon, date });
+  // Fourteen days of normals: today's almanac card plus the week-ahead summary.
+  return get('/api/almanac', { lat, lon, date, days: 14 });
 }
 
 export function fetchSpaceWeather() {

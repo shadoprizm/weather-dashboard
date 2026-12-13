@@ -117,7 +117,10 @@ assert.match(hourly.body, /Hour-by-hour forecast for Toronto/);
 assert.match(hourly.body, /id="tab-today"[^>]*aria-selected="true"/);
 
 const tenDay = await pages.cityPage({ slug: 'toronto', section: '10-day' });
-assert.match(tenDay.body, /<title>Toronto, ON 10-Day Weather Forecast/);
+assert.match(tenDay.body, /<title>Toronto, ON Weather This Week &amp; 10-Day Forecast/);
+assert.match(tenDay.body, /<section id="week-ahead-full"[^>]*>\s*<header class="panel-head">\s*<h2>(This week|The next \d+ days) in Toronto/);
+assert.match(tenDay.body, /Will it rain in Toronto (this week|in the next \d+ days)\?/);
+assert.match(tenDay.body, /"@type":"FAQPage"/);
 assert.match(tenDay.body, /\d+-day forecast for Toronto/);
 assert.match(tenDay.body, /id="tab-week"[^>]*aria-selected="true"/);
 assert.match(tenDay.body, /id="view-week"[^>]*tabindex="0">/, 'the week panel is open');
@@ -264,12 +267,30 @@ assert.match(embedded.body, /<script src="\/js\/widget-frame\.js">/, 'the embed 
 
 assert.equal((await renderWidget({})).status, 400, 'a widget with no place says so');
 
+// The weekly summary is opt-in; without it the widget is byte-for-byte unchanged.
+assert.equal(widgetOptions({ city: 'toronto', summary: 'week' }).summary, 'week');
+assert.equal(widgetOptions({ city: 'toronto', summary: '<script>' }).summary, null, 'only known summaries');
+const withWeek = await renderWidget({ city: 'toronto', days: '7', summary: 'week' });
+assert.match(withWeek.body, /<p class="wv-summary">[^<]+\.<\/p>/, 'the week sentence renders');
+assert.match(withWeek.body, /\.wv-summary \{/, 'and its style ships with it');
+assert.ok(!withWeek.body.includes('<script'), 'still no script in a plain embed');
+const plainAgain = await renderWidget({ city: 'toronto', days: '3' });
+const withoutClock = (html) => html.replace(/Updated [^<]* local/, 'Updated');
+assert.equal(withoutClock(plainAgain.body), withoutClock(widget.body), 'leaving summary out changes nothing');
+assert.ok(!plainAgain.body.includes('wv-summary'));
+
 /* --- the widget builder -------------------------------------------------- */
 
 const widgets = await pages.widgetsPage();
 assert.equal(widgets.status, 200);
 assert.match(widgets.body, /<h1>Put the weather on your website. Free.<\/h1>/);
 assert.match(widgets.body, /id="widget-builder"/);
+assert.match(widgets.body, /name="summary" value="week"/, 'the builder offers the weekly summary');
+assert.match(widgets.body, /Iframe embed code/);
+assert.match(widgets.body, /Is there a radar widget\?/);
+assert.match(widgets.body, /"@type":"FAQPage"/);
+const { FAQ } = require('../api/_lib/render/widgets-page');
+for (const qa of FAQ) assert.ok(widgets.body.includes(qa.answer.replace(/'/g, '&#39;')) || widgets.body.includes(qa.answer), qa.question);
 assert.match(widgets.body, /<link rel="canonical" href="https:\/\/www\.weatherview\.cloud\/widgets">/);
 assert.ok(widgets.body.includes('value="toronto"'), 'every published city is offerable');
 assert.match(widgets.body, /<nav class="tabs" role="tablist" hidden/, 'no dead tab bar');
@@ -297,8 +318,10 @@ assert.equal(planningGuide.status, 200);
 assert.match(planningGuide.body, /rel="canonical" href="https:\/\/www\.weatherview\.cloud\/outdoor-planning"/);
 assert.match(planningGuide.body, /Forecast|forecast/);
 assert.match(planningGuide.body, /activity=walk/);
-assert.match(planningGuide.body, /<section hidden id="plan-intro"/);
+assert.match(planningGuide.body, /<section hidden id="week-ahead"/);
 assert.ok(locs.includes(site.url('/outdoor-planning')));
 assert.ok(locs.includes(site.url('/launch')));
-assert.match(overview.body, /id="plan-preview"/);
+assert.doesNotMatch(overview.body, /id="plan-preview"/);
+assert.match(overview.body, /<section id="week-ahead"[^>]*>\s*<header class="panel-head">/);
+assert.match(overview.body, /class="wk-strip"/);
 console.log('Planning guide, discovery and server preview: passed');

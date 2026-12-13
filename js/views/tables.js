@@ -15,7 +15,7 @@ import { esc } from '../dom.js';
 import { describe } from '../wmo.js';
 import { weatherIcon, windArrow } from '../icons.js';
 import * as fmt from '../format.js';
-import { precipTiming, comfortScore, comfortLabel } from '../insights.js';
+import { precipTiming, comfortScore, comfortLabel, weekOutlook, dayWetness } from '../insights.js';
 
 /** Group hours into calendar days so the table can carry day headings. */
 function groupByDay(hours) {
@@ -324,4 +324,181 @@ function bestWindow(vm) {
     .filter((hour) => comfortScore(hour) !== null);
   if (!candidates.length) return null;
   return candidates.reduce((best, hour) => (comfortScore(hour) > comfortScore(best) ? hour : best));
+}
+
+/* ------------------------------------------------------------ week ahead */
+
+/** "today", "tomorrow" or the weekday, relative to the first forecast day. */
+function weekDayLabel(day, outlook, { long = true } = {}) {
+  const offset = outlook.thisWeek.indexOf(day);
+  if (offset === 0) return 'today';
+  if (offset === 1) return 'tomorrow';
+  return fmt.dayName(day.time, { long });
+}
+
+function listWords(words) {
+  if (words.length <= 1) return words.join('');
+  return `${words.slice(0, -1).join(', ')} and ${words[words.length - 1]}`;
+}
+
+function capitalize(text) {
+  return text ? text[0].toUpperCase() + text.slice(1) : '';
+}
+
+/** Rain or snow, and on which days, as a clause. */
+function wetClause(outlook) {
+  const { wetDays, thisWeek } = outlook;
+  if (!outlook.rainKnown) return null;
+  if (!wetDays.length) return thisWeek.length >= 5 ? 'a dry week' : `dry for the next ${thisWeek.length} days`;
+  const snowy = wetDays.filter((w) => w.snow).length;
+  const kind = snowy === wetDays.length ? 'snow' : snowy ? 'rain or snow' : 'rain';
+  if (wetDays.length >= 4) return `${kind} on ${wetDays.length} of ${thisWeek.length} days`;
+  return `${kind} ${listWords(wetDays.map((w) => weekDayLabel(w.day, outlook)))}`;
+}
+
+function normalClause(outlook, units) {
+  const v = outlook.vsNormal;
+  if (!v) return null;
+  if (v.verdict === 'near normal') return 'temperatures near normal';
+  const amount = Math.max(1, Math.round(Math.abs(v.delta) * (units.temp === 'f' ? 9 / 5 : 1)));
+  return `about ${amount}°${units.temp === 'f' ? 'F' : 'C'} ${v.delta > 0 ? 'warmer' : 'colder'} than normal`;
+}
+
+/**
+ * The week in one or two sentences, in the visitor's units. Used by the page,
+ * the meta description and the widget, so all three always say the same thing.
+ */
+export function weekHeadline(vm, outlook = weekOutlook(vm.days, vm.todayIndex, vm.almanac && vm.almanac.daily)) {
+  if (!outlook) return '';
+  const { units } = vm;
+  const parts = [];
+  const wet = wetClause(outlook);
+  if (wet) parts.push(capitalize(wet));
+  if (outlook.warmest && Number.isFinite(outlook.warmest.high)) {
+    parts.push(`${parts.length ? 'warmest' : 'Warmest'} ${weekDayLabel(outlook.warmest, outlook)} at ${fmt.temp(outlook.warmest.high, units, { withUnit: true })}`);
+  }
+  const normal = normalClause(outlook, units);
+  if (normal) parts.push(normal);
+  if (!parts.length) return '';
+  return `${parts.join(', ')}.`;
+}
+
+/**
+ * Question-and-answer pairs about the week, shared by the full panel and the
+ * page's structured data so the two never disagree.
+ */
+export function weekQuestions(vm, outlook = weekOutlook(vm.days, vm.todayIndex, vm.almanac && vm.almanac.daily)) {
+  if (!outlook) return [];
+  const { units } = vm;
+  const place = vm.place.name;
+  const out = [];
+  const n = outlook.thisWeek.length;
+  const span = n >= 7 ? 'this week' : `in the next ${n} days`;
+
+  if (outlook.rainKnown) {
+    const wet = outlook.wetDays;
+    out.push({
+      question: `Will it rain in ${place} ${span}?`,
+      answer: wet.length
+        ? `${capitalize(wetClause(outlook))}. ` + wet.slice(0, 4).map((w) => {
+          const bits = [];
+          if (Number.isFinite(w.pop)) bits.push(`${fmt.percent(w.pop)} chance`);
+          if (Number.isFinite(w.mm) && w.mm >= 0.5) bits.push(`about ${w.snow && Number.isFinite(w.day.snowSum) && w.day.snowSum > 0 ? fmt.snow(w.day.snowSum, units) : fmt.precip(w.mm, units)}`);
+          return `${capitalize(weekDayLabel(w.day, outlook))}: ${bits.join(', ') || 'likely wet'}.`;
+        }).join(' ')
+        : `No day ${span} reaches a ${40}% chance of precipitation or 1 mm of rain, so it looks dry in ${place}.`,
+    });
+  }
+
+  if (outlook.warmest && outlook.coldest) {
+    out.push({
+      question: `What is the warmest day in ${place} ${span}?`,
+      answer: `${capitalize(weekDayLabel(outlook.warmest, outlook))}, with a high of ${fmt.temp(outlook.warmest.high, units, { withUnit: true })}. ` +
+        `The coldest night is ${weekDayLabel(outlook.coldest, outlook)} at ${fmt.temp(outlook.coldest.low, units, { withUnit: true })}.`,
+    });
+  }
+
+  if (outlook.bestDay) {
+    const d = outlook.bestDay;
+    const w = dayWetness(d);
+    out.push({
+      question: `Which day is best to be outside in ${place} ${span}?`,
+      answer: `${capitalize(weekDayLabel(d, outlook))} is the pick of these ${n} days: ${describe(d.code, 1).label.toLowerCase()}, ` +
+        `a high of ${fmt.temp(d.high, units, { withUnit: true })}` +
+        (Number.isFinite(d.windMax) ? `, wind up to ${fmt.wind(d.windMax, units)}` : '') +
+        (w && Number.isFinite(w.pop) ? `, ${fmt.percent(w.pop)} chance of precipitation` : '') +
+        '. It is ranked against the other days, not against an ideal day.',
+    });
+  }
+
+  if (outlook.vsNormal) {
+    out.push({
+      question: `How does ${span} compare with normal in ${place}?`,
+      answer: `Daytime highs average ${fmt.tempDelta(outlook.vsNormal.delta, units)} against the 20-year normal for these dates, ` +
+        `so ${span} is ${outlook.vsNormal.verdict}.`,
+    });
+  }
+
+  if (outlook.nextWeek) {
+    const nw = outlook.nextWeek;
+    const range = Number.isFinite(nw.highMin) && Number.isFinite(nw.highMax)
+      ? `highs between ${fmt.temp(nw.highMin, units, { withUnit: true })} and ${fmt.temp(nw.highMax, units, { withUnit: true })}`
+      : 'no reliable temperature range yet';
+    out.push({
+      question: `What is the weather in ${place} next week?`,
+      answer: `Early guidance shows ${range}` +
+        (nw.wetCount ? `, with ${nw.wetCount} of ${nw.days.length} days likely wet` : ', with no clearly wet day') +
+        '. Forecasts more than a week out often change, so treat this as a trend, not a plan.',
+    });
+  }
+
+  return out;
+}
+
+/**
+ * "This week in {place}": a seven-day strip and the headline. The full version
+ * (the Week tab and the 10-day page) adds the question-and-answer block.
+ */
+export function renderWeekAhead(vm, { compact = false } = {}) {
+  const outlook = weekOutlook(vm.days, vm.todayIndex, vm.almanac && vm.almanac.daily);
+  if (!outlook) return '';
+  const { units } = vm;
+  const headline = weekHeadline(vm, outlook);
+  const wetSet = new Set(outlook.wetDays.map((w) => w.day));
+
+  const strip = outlook.thisWeek.map((day, i) => {
+    const condition = describe(day.code, 1);
+    const isBest = outlook.bestDay === day;
+    const wet = wetSet.has(day);
+    const label = i === 0 ? 'Today' : fmt.dayName(day.time);
+    const marks = [isBest ? 'Best day of the week' : '', wet ? 'Likely wet' : ''].filter(Boolean).join(', ');
+    return `
+      <li class="wk-day${isBest ? ' is-best' : ''}${wet ? ' is-wet' : ''}">
+        <span class="wk-name">${esc(label)}</span>
+        ${weatherIcon(condition.icon, { size: 28, className: 'wk-icon', title: condition.label })}
+        <span class="wk-temps"><span class="wk-high">${esc(fmt.temp(day.high, units))}</span>
+          <span class="wk-low">${esc(fmt.temp(day.low, units))}</span></span>
+        ${Number.isFinite(day.popMax) ? `<span class="wk-pop">${esc(fmt.percent(day.popMax))}</span>` : ''}
+        ${marks ? `<span class="wk-mark">${esc(isBest ? 'Best' : 'Wet')}</span><span class="visually-hidden">${esc(marks)}</span>` : ''}
+      </li>`;
+  }).join('');
+
+  const questions = compact ? [] : weekQuestions(vm, outlook);
+  const title = outlook.thisWeek.length >= 7 ? `This week in ${vm.place.name}` : `The next ${outlook.thisWeek.length} days in ${vm.place.name}`;
+
+  return `
+    <header class="panel-head">
+      <h2>${esc(title)}</h2>
+      ${headline ? `<p class="wk-headline">${esc(headline)}</p>` : ''}
+    </header>
+    <ol class="wk-strip" aria-label="${esc(title)}">${strip}</ol>
+    ${compact ? '' : questions.length ? `
+    <dl class="qa qa-week">
+      ${questions.map((qa) => `
+        <div class="qa-item">
+          <dt>${esc(qa.question)}</dt>
+          <dd>${esc(qa.answer)}</dd>
+        </div>`).join('')}
+    </dl>` : ''}
+    ${compact ? '' : `<p class="panel-foot muted">Best day is ranked against the other days this week. ${outlook.vsNormal ? 'Normals use the last 20 years for the same dates.' : ''}</p>`}`;
 }

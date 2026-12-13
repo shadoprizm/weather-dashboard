@@ -18,6 +18,7 @@ function readForm(form) {
     units: String(data.get('units') || ''),
     accent: accent && accent.toLowerCase() !== '3b82f6' ? accent : '',
     width: String(data.get('width') || '360px').trim() || '360px',
+    summary: data.get('summary') ? 'week' : '',
   };
 }
 
@@ -28,6 +29,7 @@ function widgetQuery(values, { embed = false } = {}) {
   params.set('theme', values.theme);
   if (values.units) params.set('units', values.units);
   if (values.accent) params.set('accent', values.accent);
+  if (values.summary) params.set('summary', values.summary);
   if (embed) params.set('embed', '1');
   return params.toString();
 }
@@ -36,15 +38,15 @@ function widgetQuery(values, { embed = false } = {}) {
  * A fixed height, because a plain iframe cannot measure itself. Generous
  * enough that a weather warning appearing in the widget does not clip it.
  */
-function iframeHeight(days) {
-  return days === '0' ? 180 : 260;
+function iframeHeight(days, summary) {
+  return (days === '0' ? 180 : 260) + (summary ? 40 : 0);
 }
 
 function iframeSnippet(origin, values) {
   return `<iframe
   src="${origin}/widget?${widgetQuery(values)}"
   title="Weather for ${values.city}"
-  width="${values.width}" height="${iframeHeight(values.days)}"
+  width="${values.width}" height="${iframeHeight(values.days, values.summary)}"
   style="border:0;border-radius:14px;max-width:100%"
   loading="lazy" scrolling="no"></iframe>`;
 }
@@ -57,6 +59,7 @@ function scriptSnippet(origin, values) {
     `data-theme="${values.theme}"`,
     values.units ? `data-units="${values.units}"` : '',
     values.accent ? `data-accent="${values.accent}"` : '',
+    values.summary ? `data-summary="${values.summary}"` : '',
     `data-width="${values.width}"`,
     'async',
   ].filter(Boolean);

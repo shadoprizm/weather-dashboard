@@ -20,6 +20,37 @@ const AUDIENCE = [
   'Farm stands and markets', 'Event and festival pages',
 ];
 
+/**
+ * What site owners actually search before they install a widget, answered.
+ * The same pairs render on the page and as FAQ structured data.
+ */
+const FAQ = [
+  {
+    question: 'Is the weather widget really free?',
+    answer: 'Yes. There is no paid tier, no account and no API key. The only condition is keeping the small credit line that links back to the forecast.',
+  },
+  {
+    question: 'How do I add a weather widget to my website?',
+    answer: 'Pick a location above, then copy either snippet. The iframe embed code works on any site that accepts HTML, including WordPress, Squarespace, Wix and plain HTML pages. The script version does the same thing and sizes itself.',
+  },
+  {
+    question: 'Does it use cookies or track my visitors?',
+    answer: 'No. The widget sets no cookies, uses no browser storage and runs no analytics. A plain iframe embed runs no JavaScript on your page at all.',
+  },
+  {
+    question: 'Can it show the week ahead?',
+    answer: 'Yes. Choose up to seven forecast days, and turn on the weekly summary for one plain sentence about the week, such as which days look wet and which is warmest.',
+  },
+  {
+    question: 'Is there a radar widget?',
+    answer: 'Not yet. Each published city has a live radar page at /weather/{city}/radar that you can link to from your site.',
+  },
+  {
+    question: 'Can I show Fahrenheit or Celsius?',
+    answer: 'Both. The widget uses the units of the location by default, and the units option switches it to metric or imperial.',
+  },
+];
+
 function renderWidgetsPage() {
   const options = cities.CITIES
     .map((city) => `<option value="${escapeHtml(city.slug)}">${escapeHtml(city.label)}</option>`)
@@ -29,8 +60,9 @@ function renderWidgetsPage() {
     <section class="panel panel-hero panel-intro">
       <h1>Put the weather on your website. Free.</h1>
       <p class="lede">
-        A small, fast forecast panel you can drop into any page. No account, no API key,
-        no tracking scripts, no charge — and it stays free. Ask for it, style it, paste it.
+        A free weather widget for your website: current conditions, up to seven days ahead and
+        an optional one-line summary of the week. Copy one iframe embed code and paste it into any
+        page. No account, no API key, no tracking and no charge.
       </p>
       <p>
         The only thing we ask is that you keep the “Weather powered by ${escapeHtml(site.name)}”
@@ -60,6 +92,11 @@ function renderWidgetsPage() {
               <option value="5">5 days</option>
               <option value="7">7 days</option>
             </select>
+          </label>
+
+          <label class="field field-check">
+            <input type="checkbox" name="summary" value="week">
+            <span>Weekly summary: one sentence about the week</span>
           </label>
 
           <label class="field">
@@ -99,7 +136,7 @@ function renderWidgetsPage() {
 
       <div class="snippet">
         <div class="snippet-head">
-          <h3>Paste this into your page</h3>
+          <h3>Iframe embed code: paste this into your page</h3>
           <button type="button" class="snippet-copy" data-copy="snippet-iframe">Copy</button>
         </div>
         <pre id="snippet-iframe" class="snippet-code"><code></code></pre>
@@ -132,12 +169,24 @@ function renderWidgetsPage() {
             <tr><th scope="row"><code>lat</code> / <code>lon</code></th><td>coordinates</td><td>Anywhere on Earth, if your place is not in the list.</td></tr>
             <tr><th scope="row"><code>name</code></th><td>text</td><td>What to call a coordinate pair.</td></tr>
             <tr><th scope="row"><code>days</code></th><td><code>0</code>–<code>7</code></td><td>How many days of outlook to show under the current conditions.</td></tr>
+            <tr><th scope="row"><code>summary</code></th><td><code>week</code></td><td>Adds one sentence about the week under the forecast days.</td></tr>
             <tr><th scope="row"><code>theme</code></th><td><code>auto</code>, <code>light</code>, <code>dark</code></td><td><code>auto</code> follows the visitor's device setting.</td></tr>
             <tr><th scope="row"><code>units</code></th><td><code>metric</code>, <code>imperial</code></td><td>Defaults to what the location's country uses.</td></tr>
             <tr><th scope="row"><code>accent</code></th><td>a hex colour</td><td>Tints the icons to match your site.</td></tr>
           </tbody>
         </table>
       </div>
+    </section>
+
+    <section class="panel panel-questions">
+      <header class="panel-head"><h2>Weather widget questions</h2></header>
+      <dl class="qa">
+        ${FAQ.map((qa) => `
+          <div class="qa-item">
+            <dt>${escapeHtml(qa.question)}</dt>
+            <dd>${escapeHtml(qa.answer)}</dd>
+          </div>`).join('')}
+      </dl>
     </section>
 
     <section class="panel">
@@ -164,8 +213,8 @@ function renderWidgetsPage() {
   const head = seo.headTags({
     title: `Free Weather Widget for Your Website | ${site.name}`,
     description:
-      'A free, fast, ad-free weather widget for any website. Current conditions and a ' +
-      '3–7 day forecast, no account, no API key and no tracking. Copy one line and paste it.',
+      'Free weather widget for your website: current conditions, a 3 to 7 day forecast and an ' +
+      'optional weekly summary. Copy the iframe embed code. No account, API key or tracking.',
     canonical: site.url('/widgets'),
     image: site.url('/api/og?city=toronto'),
     imageAlt: `${site.name} website widget`,
@@ -183,6 +232,7 @@ function renderWidgetsPage() {
         url: site.url('/widgets'),
         offers: { '@type': 'Offer', price: '0', priceCurrency: 'USD' },
       },
+      seo.faqJsonLd(FAQ),
     ],
   });
 
@@ -202,4 +252,4 @@ function renderWidgetsPage() {
   });
 }
 
-module.exports = { renderWidgetsPage };
+module.exports = { renderWidgetsPage, FAQ };

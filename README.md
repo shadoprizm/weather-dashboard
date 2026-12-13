@@ -16,7 +16,28 @@ npm test           # views + parsers, offline
 npm run verify     # checks the live upstream providers
 ```
 
-## Release 2.1 — outdoor plans
+## Release 2.5: week-ahead
+
+Built for the people who actually search: "weather in {city} this week" and
+"{city} 10 day forecast" were a third of Search Console impressions, while
+outdoor planning drew almost none. Evidence and the re-check date are in
+[docs/AUDIENCE.md](docs/AUDIENCE.md).
+
+- **This week panel.** Every city page opens with one sentence about the week
+  ("Rain Tuesday and Wednesday, warmest Friday at 12°C, about 3°C colder than
+  normal.") and a seven-day strip marking wet days and the best day. The 10-day
+  page carries the full version with short answers and FAQ structured data.
+- **Normals.** `GET /api/almanac?days=14` adds a `daily` array of 20-year normal
+  highs, lows and wet-day odds, from the same single archive fetch.
+- **Titles that match the search.** 10-day pages are titled "{City} Weather
+  This Week & 10-Day Forecast" and lead their description with the week.
+- **Widget summary.** `/widget?summary=week` (or `data-summary="week"`) adds
+  the same sentence to the embeddable widget; the `/widgets` page now has
+  iframe code up front and an FAQ.
+- The Plan tab moves to the end and the planning guide leaves the home hero.
+  Its URLs, shared plans and `/api/plan` are unchanged.
+
+## Release 2.1: outdoor plans (now a secondary feature)
 
 The Plan tab accepts an activity, a 30–180 minute duration and daylight/night preferences.
 It returns up to three future, non-overlapping suggestions with complete hourly coverage and

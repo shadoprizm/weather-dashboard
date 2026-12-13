@@ -32,6 +32,9 @@ function widgetOptions(query = {}) {
   const theme = ['light', 'dark', 'auto'].includes(query.theme) ? query.theme : 'auto';
   const days = Math.max(0, Math.min(7, Number.parseInt(query.days, 10) || 3));
   const embed = query.embed === '1' || query.embed === 1 || query.embed === true;
+  // One sentence about the week under the days strip. Off unless asked for,
+  // so existing embeds render exactly as before.
+  const summary = query.summary === 'week' ? 'week' : null;
   const accent = /^#?[0-9a-f]{6}$/i.test(String(query.accent || ''))
     ? `#${String(query.accent).replace('#', '')}`
     : null;
@@ -71,10 +74,10 @@ function widgetOptions(query = {}) {
     : query.units === 'metric' ? METRIC
     : place && place.units;
 
-  return { place, theme, days, accent, embed, units: units || METRIC };
+  return { place, theme, days, accent, embed, summary, units: units || METRIC };
 }
 
-function styles(theme, accent) {
+function styles(theme, accent, { summary = false } = {}) {
   const brand = accent || '#3b82f6';
   return `
     :root {
@@ -127,6 +130,7 @@ function styles(theme, accent) {
       background: color-mix(in srgb, #f97316 18%, transparent); color: #b45309;
     }
     @media (prefers-color-scheme: dark) { .wv-alert { color: #fdba74; } }
+    ${summary ? '.wv-summary { margin: 10px 0 0; font-size: 13px; line-height: 1.4; color: var(--text); }' : ''}
   `.replace(/\s+/g, ' ').trim();
 }
 
@@ -148,7 +152,7 @@ async function renderWidget(query = {}) {
   }
 
   const mods = await load();
-  const { viewmodel, wmo, format: fmt, icons } = mods;
+  const { viewmodel, wmo, format: fmt, icons, tables } = mods;
 
   const { body: data } = await handlers.forecast({
     lat: String(options.place.latitude),
@@ -178,6 +182,8 @@ async function renderWidget(query = {}) {
         </div>`).join('')
     : '';
 
+  const weekLine = options.summary === 'week' ? tables.weekHeadline(vm) : '';
+
   const alert = vm.alerts && vm.alerts.alerts && vm.alerts.alerts.length
     ? `<p class="wv-alert">⚠ ${escapeHtml(vm.alerts.alerts[0].event)}</p>`
     : '';
@@ -205,6 +211,7 @@ async function renderWidget(query = {}) {
         · ${escapeHtml(fmt.percent(today.popMax))} chance of precipitation
       </div>` : ''}
       ${days ? `<div class="wv-days">${days}</div>` : ''}
+      ${weekLine ? `<p class="wv-summary">${escapeHtml(weekLine)}</p>` : ''}
     </a>
     ${alert}
     <div class="wv-foot">
@@ -222,11 +229,12 @@ async function renderWidget(query = {}) {
       body,
       title: `${options.place.name} weather`,
       embed: options.embed,
+      summary: Boolean(weekLine),
     }),
   };
 }
 
-function shell({ theme, accent, body, title = 'Weather', refresh = true, embed = false }) {
+function shell({ theme, accent, body, title = 'Weather', refresh = true, embed = false, summary = false }) {
   return `<!DOCTYPE html>
 <html lang="en">
 <head>
@@ -235,7 +243,7 @@ function shell({ theme, accent, body, title = 'Weather', refresh = true, embed =
 <meta name="robots" content="noindex">
 ${refresh ? `<meta http-equiv="refresh" content="${REFRESH_SECONDS}">` : ''}
 <title>${escapeHtml(title)}</title>
-<style>${styles(theme, accent)}</style>
+<style>${styles(theme, accent, { summary })}</style>
 </head>
 <body>${body}${embed ? '<script src="/js/widget-frame.js"></' + 'script>' : ''}</body>
 </html>`;

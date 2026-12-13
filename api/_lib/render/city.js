@@ -52,7 +52,7 @@ async function gather(city) {
 
   const [alerts, almanac] = await Promise.all([
     withTimeout(handlers.alerts(point).then((r) => r.body), 2500, null),
-    withTimeout(handlers.almanac({ ...point, date: localDate }).then((r) => r.body), 2500, null),
+    withTimeout(handlers.almanac({ ...point, date: localDate, days: 14 }).then((r) => r.body), 2500, null),
   ]);
 
   return { data, alerts, almanac };
@@ -60,7 +60,7 @@ async function gather(city) {
 
 /** The few numbers the meta description and the share card both want. */
 function summarize(vm, mods) {
-  const { format: fmt, insights, wmo } = mods;
+  const { format: fmt, insights, wmo, tables } = mods;
   const today = vm.days[vm.todayIndex];
   if (!vm.current || !today) return null;
 
@@ -82,6 +82,7 @@ function summarize(vm, mods) {
     range: `reaches ${fmt.temp(today.high, vm.units, { withUnit: true })} and drops to ${fmt.temp(today.low, vm.units, { withUnit: true })}`,
     rain,
     pop: today.popMax,
+    week: tables.weekHeadline(vm),
   };
 }
 
@@ -228,6 +229,10 @@ async function renderCityPage(city, section = 'overview') {
   if (section === 'overview') {
     const faq = seo.faqJsonLd(questions);
     if (faq) jsonLd.push(faq);
+  } else if (section === '10-day') {
+    // The 10-day page opens on the Week tab, which shows these answers.
+    const faq = seo.faqJsonLd(tables.weekQuestions(vm));
+    if (faq) jsonLd.push(faq);
   }
 
   const head = seo.headTags({
@@ -261,8 +266,9 @@ async function renderCityPage(city, section = 'overview') {
       details: views.renderDetails(vm),
       air: panels.renderAir(vm),
       daily: views.renderDaily(vm),
+      'week-ahead': tables.renderWeekAhead(vm, { compact: true }),
+      'week-ahead-full': tables.renderWeekAhead(vm),
       activities: panels.renderActivities(vm),
-      'plan-preview': mods.planner.renderPlanPreview(vm),
       astro: panels.renderAstro(vm),
       almanac: panels.renderAlmanac(vm),
       'page-detail': detail,
