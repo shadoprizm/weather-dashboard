@@ -1728,3 +1728,6 @@ body[data-view="week"] #week-ahead { display: none; }
   .wk-temps { flex-direction: column; gap: 0; font-size: .84rem; }
   .wk-mark { font-size: .6rem; letter-spacing: 0; }
 }
+.field-check { grid-template-columns: auto 1fr; align-items: center; gap: 8px; }
+.field-check > span { text-transform: none; letter-spacing: 0; font-size: .86rem; color: var(--text); }
+.field-check input { width: 18px; height: 18px; accent-color: var(--accent); }

@@ -46,6 +46,7 @@
   add('theme', data.theme);
   add('days', data.days);
   add('accent', data.accent);
+  add('summary', data.summary);
   add('embed', '1');
 
   var iframe = document.createElement('iframe');

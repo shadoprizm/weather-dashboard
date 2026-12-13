@@ -267,12 +267,30 @@ assert.match(embedded.body, /<script src="\/js\/widget-frame\.js">/, 'the embed 
 
 assert.equal((await renderWidget({})).status, 400, 'a widget with no place says so');
 
+// The weekly summary is opt-in; without it the widget is byte-for-byte unchanged.
+assert.equal(widgetOptions({ city: 'toronto', summary: 'week' }).summary, 'week');
+assert.equal(widgetOptions({ city: 'toronto', summary: '<script>' }).summary, null, 'only known summaries');
+const withWeek = await renderWidget({ city: 'toronto', days: '7', summary: 'week' });
+assert.match(withWeek.body, /<p class="wv-summary">[^<]+\.<\/p>/, 'the week sentence renders');
+assert.match(withWeek.body, /\.wv-summary \{/, 'and its style ships with it');
+assert.ok(!withWeek.body.includes('<script'), 'still no script in a plain embed');
+const plainAgain = await renderWidget({ city: 'toronto', days: '3' });
+const withoutClock = (html) => html.replace(/Updated [^<]* local/, 'Updated');
+assert.equal(withoutClock(plainAgain.body), withoutClock(widget.body), 'leaving summary out changes nothing');
+assert.ok(!plainAgain.body.includes('wv-summary'));
+
 /* --- the widget builder -------------------------------------------------- */
 
 const widgets = await pages.widgetsPage();
 assert.equal(widgets.status, 200);
 assert.match(widgets.body, /<h1>Put the weather on your website. Free.<\/h1>/);
 assert.match(widgets.body, /id="widget-builder"/);
+assert.match(widgets.body, /name="summary" value="week"/, 'the builder offers the weekly summary');
+assert.match(widgets.body, /Iframe embed code/);
+assert.match(widgets.body, /Is there a radar widget\?/);
+assert.match(widgets.body, /"@type":"FAQPage"/);
+const { FAQ } = require('../api/_lib/render/widgets-page');
+for (const qa of FAQ) assert.ok(widgets.body.includes(qa.answer.replace(/'/g, '&#39;')) || widgets.body.includes(qa.answer), qa.question);
 assert.match(widgets.body, /<link rel="canonical" href="https:\/\/www\.weatherview\.cloud\/widgets">/);
 assert.ok(widgets.body.includes('value="toronto"'), 'every published city is offerable');
 assert.match(widgets.body, /<nav class="tabs" role="tablist" hidden/, 'no dead tab bar');
