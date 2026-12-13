@@ -5,7 +5,7 @@
  * pure; everything that touches the network, the DOM or the URL lives here.
  */
 
-import * as api from './api.js?v=24';
+import * as api from './api.js?v=25';
 import * as state from './state.js';
 import * as fmt from './format.js';
 import { esc, $, delegate, setHTML } from './dom.js';
@@ -18,7 +18,8 @@ import { trackAction } from './analytics.js?v=24';
 import { resolvePlan } from './planning.js?v=24';
 import { weatherSource } from './sources.js?v=24';
 import { calendarEvent } from './calendar.js';
-import { planReasons, renderPlanPreview, renderPlanner } from './views/planner.js?v=24';
+import { planReasons, renderPlanner } from './views/planner.js?v=24';
+import { renderWeekAhead } from './views/tables.js?v=25';
 import { planPreferencesFromUrl, sharePlan } from './plan-share.js?v=24';
 import {
   renderHero, renderHourly, renderDetails, renderDaily, errorPanel,
@@ -63,10 +64,10 @@ const page = readBootstrap();
  */
 const VIEWS = {
   today: ['hourly', 'details', 'air'],
-  week: ['daily'],
+  week: ['week-ahead-full', 'daily'],
   radar: [],
-  plan: ['activities', 'astro'],
   almanac: ['almanac', 'compare'],
+  plan: ['activities', 'astro'],
 };
 
 const VIEW_ORDER = Object.keys(VIEWS);
@@ -78,6 +79,7 @@ const RENDERERS = {
   details: renderDetails,
   air: renderAir,
   daily: renderDaily,
+  'week-ahead-full': (vm) => renderWeekAhead(vm),
   activities: renderPlanner,
   astro: renderAstro,
   almanac: renderAlmanac,
@@ -132,7 +134,7 @@ function render() {
   const vm = buildViewModel();
   setHTML('#hero', renderHero(vm));
   setHTML('#alerts', renderAlerts(vm));
-  setHTML('#plan-preview', renderPlanPreview(vm));
+  setHTML('#week-ahead', renderWeekAhead(vm, { compact: true }));
   const historical = session.data.features?.almanac !== false;
   $('#tab-almanac').hidden = !historical;
   if (!historical && session.view === 'almanac') setView('today');
@@ -313,6 +315,9 @@ function loadSecondary(place) {
     // state just as the main render path does.
     syncWatchButton();
     refreshPanel('almanac');
+    // Normals sharpen the week summary ("colder than normal").
+    setHTML('#week-ahead', renderWeekAhead(buildViewModel(), { compact: true }));
+    refreshPanel('week-ahead-full');
   });
 
   if (!session.space) {
@@ -633,7 +638,7 @@ document.addEventListener('change', (event) => {
   syncUrl(session.place);
   refreshPlan();
   refreshPanel('activities');
-  if (session.data) { setHTML('#plan-preview', renderPlanPreview(buildViewModel())); measurePlanResults(); }
+  if (session.data && session.view === 'plan') measurePlanResults();
   document.getElementById(id)?.focus();
 });
 
@@ -653,8 +658,7 @@ async function refreshPlan() {
     if (revision === session.planRevision && place === session.place) {
       session.planLoading = false;
       refreshPanel('activities');
-      setHTML('#plan-preview', renderPlanPreview(buildViewModel()));
-      measurePlanResults();
+      if (session.view === 'plan') measurePlanResults();
     }
   }
 }
@@ -1031,7 +1035,6 @@ function start() {
       setHTML('#hero', renderHero(buildViewModel()));
       syncWatchButton();
       refreshPanel('activities');
-      setHTML('#plan-preview', renderPlanPreview(buildViewModel()));
     }
   }, 60000);
 

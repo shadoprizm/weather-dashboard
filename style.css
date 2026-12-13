@@ -1691,3 +1691,40 @@ body.is-loading .layout { opacity: .72; transition: opacity .2s ease; }
 .plan-window .ghost-button { margin: 6px 8px 0 0; }
 .launch-media { display: grid; gap: 20px; }
 .launch-media img { display: block; width: 100%; height: auto; border-radius: 16px; }
+
+/* ------------------------------------------------------- week ahead --- */
+
+.skeleton-week { height: 132px; }
+.panel-week-ahead .panel-head { margin-bottom: 12px; }
+.wk-headline { margin: 6px 0 0; font-size: 1rem; line-height: 1.5; }
+.wk-strip {
+  list-style: none; margin: 0; padding: 0;
+  display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px;
+}
+.wk-day {
+  position: relative; display: flex; flex-direction: column; align-items: center; gap: 4px;
+  padding: 10px 4px; border-radius: 12px; text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+.wk-day.is-best { background: var(--accent-soft); }
+.wk-name { font-size: .8rem; font-weight: 650; color: var(--text-dim); }
+.wk-temps { display: flex; gap: 6px; font-size: .9rem; }
+.wk-high { font-weight: 650; }
+.wk-low { color: var(--text-dim); }
+.wk-pop { font-size: .76rem; color: var(--text-dim); }
+.wk-day.is-wet .wk-pop { color: var(--accent); font-weight: 650; }
+.wk-mark {
+  font-size: .68rem; font-weight: 700; text-transform: uppercase; letter-spacing: .04em;
+  color: var(--accent);
+}
+.qa-week { margin-top: 18px; }
+.panel-week-ahead .panel-foot { margin-top: 14px; font-size: .78rem; }
+/* The Week tab carries the full panel, so the short one above it steps aside. */
+body[data-view="week"] #week-ahead { display: none; }
+@media (max-width: 520px) {
+  .wk-strip { gap: 2px; }
+  .wk-day { padding: 8px 0; }
+  .wk-name { font-size: .74rem; }
+  .wk-temps { flex-direction: column; gap: 0; font-size: .84rem; }
+  .wk-mark { font-size: .6rem; letter-spacing: 0; }
+}

@@ -120,7 +120,7 @@ function renderDocument({
     html = html
       .replace('<nav class="tabs" role="tablist"', '<nav class="tabs" role="tablist" hidden')
       .replace('<div class="views">', '<div class="views" hidden>')
-      .replace('<section id="plan-intro"', '<section hidden id="plan-intro"');
+      .replace('<section id="week-ahead"', '<section hidden id="week-ahead"');
   }
 
   html = html.replace('<body data-sky="clear-day">', `<body data-sky="clear-day" data-view="${escapeHtml(view)}" data-section="${escapeHtml(bootstrap?.section || 'overview')}">`);

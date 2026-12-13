@@ -508,9 +508,63 @@ function mean(values) {
 }
 
 /**
+ * Samples within +/- `windowDays` of a calendar day, across every archive
+ * year. Wraps the year boundary so late December still sees early January.
+ */
+function calendarWindow(daily, month, day, windowDays) {
+  const { time, temperature_2m_max: highs, temperature_2m_min: lows } = daily;
+  const precip = daily.precipitation_sum;
+  const targetDayOfYear = Date.UTC(2001, Number(month) - 1, Number(day));
+
+  const samples = [];
+  for (let i = 0; i < time.length; i += 1) {
+    const [y, m, d] = time[i].split('-');
+    const asRefYear = Date.UTC(2001, Number(m) - 1, Number(d));
+    let deltaDays = Math.round((asRefYear - targetDayOfYear) / 86400000);
+    if (deltaDays > 182) deltaDays -= 365;
+    if (deltaDays < -182) deltaDays += 365;
+    if (Math.abs(deltaDays) > windowDays) continue;
+
+    samples.push({
+      year: Number(y),
+      date: time[i],
+      high: highs ? highs[i] : null,
+      low: lows ? lows[i] : null,
+      precip: precip ? precip[i] : null,
+    });
+  }
+  return samples;
+}
+
+function normalsFor(samples) {
+  const highValues = samples.map((s) => s.high).filter((v) => v !== null);
+  const lowValues = samples.map((s) => s.low).filter((v) => v !== null);
+  const precipValues = samples.map((s) => s.precip).filter((v) => v !== null);
+  if (!highValues.length || !lowValues.length) return null;
+  return {
+    normalHigh: mean(highValues),
+    normalLow: mean(lowValues),
+    normalPrecip: mean(precipValues),
+    wetDayOdds: precipValues.length
+      ? precipValues.filter((v) => v >= 1).length / precipValues.length
+      : null,
+  };
+}
+
+/** `target` plus `offset` calendar days, as YYYY-MM-DD. */
+function addDays(target, offset) {
+  const [y, m, d] = target.split('-').map(Number);
+  return new Date(Date.UTC(y, m - 1, d + offset)).toISOString().slice(0, 10);
+}
+
+/**
  * How today compares with the same calendar day across the last 20 years:
  * normals, records, and typical rainfall. This is what turns "18 degrees" into
  * "18 degrees, which is 4 warmer than normal for August 17".
+ *
+ * `days` (1-14) also returns `daily`: the normal high, low and wet-day odds for
+ * each day from the target onward, all from the same single archive request.
+ * That is what lets the week-ahead summary say "colder than normal".
  */
 async function almanac(query) {
   const { lat, lon } = coords(query);
@@ -522,8 +576,9 @@ async function almanac(query) {
   const target = /^\d{4}-\d{2}-\d{2}$/.test(query.date || '')
     ? query.date
     : new Date().toISOString().slice(0, 10);
+  const days = Math.max(1, Math.min(14, Number.parseInt(query.days, 10) || 1));
 
-  const key = `almanac:${lat},${lon}:${target}`;
+  const key = `almanac:${lat},${lon}:${target}${days > 1 ? `:d${days}` : ''}`;
 
   const body = await cache.memo(key, 86400, async () => {
     // The archive lags real time by a few days; back off to stay inside it.
@@ -548,37 +603,11 @@ async function almanac(query) {
       return { available: false };
     }
 
-    const { time, temperature_2m_max: highs, temperature_2m_min: lows } = data.daily;
-    const precip = data.daily.precipitation_sum;
-
-    const [, month, day] = target.split('-');
     const windowDays = 3; // +/- 3 days smooths out single-day noise
-    const targetDayOfYear = Date.UTC(2001, Number(month) - 1, Number(day));
-
-    const samples = [];
-    for (let i = 0; i < time.length; i += 1) {
-      const [y, m, d] = time[i].split('-');
-      const asRefYear = Date.UTC(2001, Number(m) - 1, Number(d));
-      let deltaDays = Math.round((asRefYear - targetDayOfYear) / 86400000);
-      // Wrap around the year boundary so late-December works.
-      if (deltaDays > 182) deltaDays -= 365;
-      if (deltaDays < -182) deltaDays += 365;
-      if (Math.abs(deltaDays) > windowDays) continue;
-
-      samples.push({
-        year: Number(y),
-        date: time[i],
-        high: highs ? highs[i] : null,
-        low: lows ? lows[i] : null,
-        precip: precip ? precip[i] : null,
-      });
-    }
-
-    const highValues = samples.map((s) => s.high).filter((v) => v !== null);
-    const lowValues = samples.map((s) => s.low).filter((v) => v !== null);
-    const precipValues = samples.map((s) => s.precip).filter((v) => v !== null);
-
-    if (!highValues.length || !lowValues.length) return { available: false };
+    const [, month, day] = target.split('-');
+    const samples = calendarWindow(data.daily, month, day, windowDays);
+    const normals = normalsFor(samples);
+    if (!normals) return { available: false };
 
     const recordHigh = samples
       .filter((s) => s.high !== null)
@@ -587,20 +616,29 @@ async function almanac(query) {
       .filter((s) => s.low !== null)
       .reduce((best, s) => (s.low < best.low ? s : best));
 
-    return {
+    const result = {
       available: true,
       date: target,
       windowDays,
       years: new Set(samples.map((s) => s.year)).size,
-      normalHigh: mean(highValues),
-      normalLow: mean(lowValues),
-      normalPrecip: mean(precipValues),
-      wetDayOdds: precipValues.length
-        ? precipValues.filter((v) => v >= 1).length / precipValues.length
-        : null,
+      ...normals,
       recordHigh: { value: recordHigh.high, date: recordHigh.date },
       recordLow: { value: recordLow.low, date: recordLow.date },
     };
+
+    if (days > 1) {
+      result.daily = [];
+      for (let offset = 0; offset < days; offset += 1) {
+        const date = addDays(target, offset);
+        const [, m, d] = date.split('-');
+        const n = normalsFor(calendarWindow(data.daily, m, d, windowDays));
+        result.daily.push(n
+          ? { date, normalHigh: n.normalHigh, normalLow: n.normalLow, wetDayOdds: n.wetDayOdds }
+          : { date, normalHigh: null, normalLow: null, wetDayOdds: null });
+      }
+    }
+
+    return result;
   });
 
   return { status: 200, body, maxAge: 86400 };

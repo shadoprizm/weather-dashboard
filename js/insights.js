@@ -718,3 +718,115 @@ export function auroraOutlook(kp, latitude) {
     level: kp >= 7 ? 'Severe storm' : kp >= 5 ? 'Geomagnetic storm' : kp >= 4 ? 'Active' : 'Quiet',
   };
 }
+
+/* ------------------------------------------------------------ week ahead */
+
+const WET_POP = 40;   // %: a day most people would call "likely wet"
+const WET_MM = 1;     // mm: the same threshold the almanac uses for a wet day
+
+/** Is this day likely wet, and with what? */
+export function dayWetness(day) {
+  if (!day) return null;
+  const pop = Number.isFinite(day.popMax) ? day.popMax : null;
+  const mm = Number.isFinite(day.precipSum) ? day.precipSum : null;
+  if (pop === null && mm === null) return null;
+  const wet = (pop !== null && pop >= WET_POP) || (mm !== null && mm >= WET_MM);
+  const snow = wet && ((Number.isFinite(day.snowSum) && day.snowSum > 0) || isFrozen(day.code));
+  return { wet, snow, pop, mm };
+}
+
+/**
+ * A relative "nicest day" score. It only ranks days within the same week, so
+ * in January the winner is the mildest dry, calm day, not a nice day. Missing
+ * rain or wind never counts in a day's favour.
+ */
+function dayScore(day) {
+  if (!day || !Number.isFinite(day.high)) return null;
+  const pop = Number.isFinite(day.popMax) ? day.popMax : 60;
+  const mm = Number.isFinite(day.precipSum) ? day.precipSum : 2;
+  const wind = Number.isFinite(day.windMax) ? day.windMax : 30;
+  const feels = Number.isFinite(day.feelsHigh) ? day.feelsHigh : day.high;
+  return 100
+    - pop * 0.5
+    - Math.min(mm, 20) * 1.5
+    - Math.max(0, wind - 20) * 1.2
+    - Math.abs(feels - 20) * 1.2;
+}
+
+function extreme(days, pick, better) {
+  let best = null;
+  for (const day of days) {
+    const value = pick(day);
+    if (!Number.isFinite(value)) continue;
+    if (!best || better(value, best.value)) best = { day, value };
+  }
+  return best;
+}
+
+/**
+ * The week in a few facts: which days are wet, the warmest and coldest, the
+ * windiest, the best of the seven, and how the week compares with normal.
+ *
+ * `normals` is the almanac's `daily` array (matched by date). Without it the
+ * comparison is simply absent; nothing is guessed. Works with however many
+ * days the provider returned, including fewer than seven.
+ */
+export function weekOutlook(days, todayIndex = 0, normals = null) {
+  const start = Math.max(0, todayIndex || 0);
+  const thisWeek = (days || []).slice(start, start + 7).filter((d) => d && d.time);
+  const nextWeek = (days || []).slice(start + 7, start + 14).filter((d) => d && d.time);
+  if (!thisWeek.length) return null;
+
+  const wetDays = [];
+  for (const day of thisWeek) {
+    const w = dayWetness(day);
+    if (w && w.wet) wetDays.push({ day, snow: w.snow, pop: w.pop, mm: w.mm });
+  }
+  const known = thisWeek.filter((d) => dayWetness(d) !== null).length;
+
+  const warmest = extreme(thisWeek, (d) => d.high, (a, b) => a > b);
+  const coldest = extreme(thisWeek, (d) => d.low, (a, b) => a < b);
+  const windiest = extreme(thisWeek, (d) => (Number.isFinite(d.gustMax) ? d.gustMax : d.windMax), (a, b) => a > b);
+  const best = extreme(thisWeek, dayScore, (a, b) => a > b);
+
+  let vsNormal = null;
+  if (Array.isArray(normals) && normals.length) {
+    const byDate = new Map(normals.map((n) => [n.date, n]));
+    const deltas = thisWeek
+      .map((d) => {
+        const n = byDate.get(d.time);
+        return n && Number.isFinite(n.normalHigh) && Number.isFinite(d.high) ? d.high - n.normalHigh : null;
+      })
+      .filter((v) => v !== null);
+    if (deltas.length >= Math.min(4, thisWeek.length)) {
+      const delta = deltas.reduce((s, v) => s + v, 0) / deltas.length;
+      const magnitude = Math.abs(delta);
+      let verdict = 'near normal';
+      if (magnitude >= 10) verdict = delta > 0 ? 'far warmer than normal' : 'far colder than normal';
+      else if (magnitude >= 6) verdict = delta > 0 ? 'much warmer than normal' : 'much colder than normal';
+      else if (magnitude >= 2.5) verdict = delta > 0 ? 'warmer than normal' : 'colder than normal';
+      vsNormal = { delta, verdict, days: deltas.length };
+    }
+  }
+
+  const nextWet = nextWeek.filter((d) => { const w = dayWetness(d); return w && w.wet; });
+  const nextHighs = nextWeek.map((d) => d.high).filter(Number.isFinite);
+
+  return {
+    thisWeek,
+    wetDays,
+    rainKnown: known > 0,
+    warmest: warmest && warmest.day,
+    coldest: coldest && coldest.day,
+    windiest: windiest && windiest.day,
+    bestDay: thisWeek.length >= 3 && best ? best.day : null,
+    vsNormal,
+    nextWeek: nextWeek.length ? {
+      days: nextWeek,
+      lowConfidence: true,
+      wetCount: nextWet.length,
+      highMin: nextHighs.length ? Math.min(...nextHighs) : null,
+      highMax: nextHighs.length ? Math.max(...nextHighs) : null,
+    } : null,
+  };
+}

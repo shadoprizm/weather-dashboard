@@ -10,7 +10,7 @@
  * whole store is versioned so a deploy replaces it wholesale.
  */
 
-const VERSION = 'weatherview-v25';
+const VERSION = 'weatherview-v26';
 const SHELL_CACHE = `${VERSION}-shell`;
 const DATA_CACHE = `${VERSION}-data`;
 const PAGE_CACHE = `${VERSION}-pages`;
@@ -18,13 +18,13 @@ const PAGE_CACHE = `${VERSION}-pages`;
 // Everything needed to paint the app with no network at all.
 const SHELL = [
   '/',
-  '/style.css?v=16',
+  '/style.css?v=17',
   '/manifest.webmanifest?v=4',
   '/icons/weatherview-mark.svg',
-  '/js/main.js?v=24',
+  '/js/main.js?v=25',
   '/js/analytics.js?v=24',
   '/js/vercel-analytics.js',
-  '/js/api.js?v=24',
+  '/js/api.js?v=25',
   '/js/state.js',
   '/js/format.js',
   '/js/dom.js',
@@ -43,7 +43,7 @@ const SHELL = [
   '/js/weather-watch.js',
   '/js/views/forecast.js?v=24',
   '/js/views/panels.js',
-  '/js/views/tables.js',
+  '/js/views/tables.js?v=25',
 ];
 
 self.addEventListener('install', (event) => {
